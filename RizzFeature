@@ -1,0 +1,1251 @@
+-- RIZZ FEATURE | BLUE EDITION
+-- Instant Buy (Buy + Pickup) hanya aktif ketika toggle ON.
+-- Guard ganda: Heartbeat cek buyEnabled + fungsi internal early-return kalau OFF.
+
+local Players    = game:GetService("Players")
+local UIS        = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player    = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local old = playerGui:FindFirstChild("RizzFeature")
+if old then old:Destroy() end
+
+-- ============ GUI ============
+local gui = Instance.new("ScreenGui")
+gui.Name           = "RizzFeature"
+gui.ResetOnSpawn   = false
+gui.DisplayOrder   = 999
+gui.Parent         = playerGui
+
+local main = Instance.new("Frame")
+main.Name             = "Main"
+main.Size             = UDim2.fromOffset(245, 370)
+main.Position         = UDim2.new(0.5, -122, 0.5, -185)
+main.BackgroundColor3 = Color3.fromRGB(37, 40, 47)
+main.BorderSizePixel  = 0
+main.ClipsDescendants = true
+main.Parent           = gui
+
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+
+local outline = Instance.new("UIStroke")
+outline.Color     = Color3.fromRGB(65, 125, 205)
+outline.Thickness = 1.5
+outline.Parent    = main
+
+local header = Instance.new("Frame")
+header.Size             = UDim2.new(1, 0, 0, 48)
+header.BackgroundColor3 = Color3.fromRGB(35, 85, 145)
+header.BorderSizePixel  = 0
+header.ClipsDescendants = true
+header.Parent           = main
+
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
+
+for i = 1, 9 do
+    local line = Instance.new("Frame")
+    line.Size                   = UDim2.fromOffset(2, 75)
+    line.Position               = UDim2.fromOffset(i * 30, -12)
+    line.Rotation               = 35
+    line.BackgroundColor3       = Color3.fromRGB(110, 170, 230)
+    line.BackgroundTransparency = 0.72
+    line.BorderSizePixel        = 0
+    line.Parent                 = header
+end
+
+local title = Instance.new("TextLabel")
+title.Size                   = UDim2.new(1, -48, 1, 0)
+title.Position               = UDim2.fromOffset(12, 0)
+title.BackgroundTransparency = 1
+title.Text                   = "Rizz Feature"
+title.TextColor3             = Color3.new(1, 1, 1)
+title.TextSize               = 17
+title.Font                   = Enum.Font.GothamBold
+title.TextXAlignment         = Enum.TextXAlignment.Left
+title.Parent                 = header
+
+local minimize = Instance.new("TextButton")
+minimize.Size             = UDim2.fromOffset(27, 27)
+minimize.Position         = UDim2.new(1, -34, 0, 10)
+minimize.BackgroundColor3 = Color3.fromRGB(55, 115, 185)
+minimize.Text             = "−"
+minimize.TextColor3       = Color3.new(1, 1, 1)
+minimize.TextSize         = 20
+minimize.Font             = Enum.Font.GothamBold
+minimize.Parent           = header
+Instance.new("UICorner", minimize).CornerRadius = UDim.new(0, 6)
+
+local function createToggle(name, text, yOffset)
+    local btn = Instance.new("TextButton")
+    btn.Name             = name
+    btn.Size             = UDim2.new(1, -24, 0, 48)
+    btn.Position         = UDim2.fromOffset(12, yOffset)
+    btn.BackgroundColor3 = Color3.fromRGB(48, 105, 165)
+    btn.Text             = text .. "  :  OFF"
+    btn.TextColor3       = Color3.new(1, 1, 1)
+    btn.TextSize         = 14
+    btn.Font             = Enum.Font.GothamBold
+    btn.AutoButtonColor  = false
+    btn.Parent           = main
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color     = Color3.fromRGB(100, 160, 220)
+    stroke.Thickness = 1
+    stroke.Parent    = btn
+    return btn
+end
+
+local buyBtn     = createToggle("InstantBuy",   "INSTANT BUY",   75)
+local collectBtn = createToggle("AutoCollect",  "AUTO COLLECT",  133)
+local batBtn     = createToggle("AutoBat",      "AUTO BAT",      191)
+local autoTpBtn  = createToggle("AutoTeleport", "AUTO TELEPORT", 249)
+
+-- ============ SPEED SECTION ============
+local SPEED_MIN = 16
+local SPEED_MAX = 50
+local speedValue = 16
+
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size                   = UDim2.new(0, 100, 0, 20)
+speedLabel.Position               = UDim2.fromOffset(12, 303)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text                   = "SPEED"
+speedLabel.TextColor3             = Color3.new(1, 1, 1)
+speedLabel.Font                   = Enum.Font.GothamBold
+speedLabel.TextSize               = 13
+speedLabel.TextXAlignment         = Enum.TextXAlignment.Left
+speedLabel.Parent                 = main
+
+local speedValueLabel = Instance.new("TextLabel")
+speedValueLabel.Size                   = UDim2.new(0, 48, 0, 20)
+speedValueLabel.Position               = UDim2.new(1, -60, 0, 303)
+speedValueLabel.BackgroundTransparency = 1
+speedValueLabel.Text                   = "16"
+speedValueLabel.TextColor3             = Color3.fromRGB(100, 200, 255)
+speedValueLabel.Font                   = Enum.Font.GothamBold
+speedValueLabel.TextSize               = 13
+speedValueLabel.TextXAlignment         = Enum.TextXAlignment.Right
+speedValueLabel.Parent                 = main
+
+local minusBtn = Instance.new("TextButton")
+minusBtn.Name             = "SpeedMinus"
+minusBtn.Size             = UDim2.fromOffset(28, 28)
+minusBtn.Position         = UDim2.fromOffset(12, 325)
+minusBtn.BackgroundColor3 = Color3.fromRGB(48, 105, 165)
+minusBtn.Text             = "−"
+minusBtn.TextColor3       = Color3.new(1, 1, 1)
+minusBtn.TextSize         = 20
+minusBtn.Font             = Enum.Font.GothamBold
+minusBtn.AutoButtonColor  = false
+minusBtn.Parent           = main
+Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(1, 0)
+local minusStroke = Instance.new("UIStroke")
+minusStroke.Color     = Color3.fromRGB(100, 160, 220)
+minusStroke.Thickness = 1
+minusStroke.Parent    = minusBtn
+
+local plusBtn = Instance.new("TextButton")
+plusBtn.Name             = "SpeedPlus"
+plusBtn.Size             = UDim2.fromOffset(28, 28)
+plusBtn.Position         = UDim2.fromOffset(192, 325)
+plusBtn.BackgroundColor3 = Color3.fromRGB(48, 105, 165)
+plusBtn.Text             = "+"
+plusBtn.TextColor3       = Color3.new(1, 1, 1)
+plusBtn.TextSize         = 20
+plusBtn.Font             = Enum.Font.GothamBold
+plusBtn.AutoButtonColor  = false
+plusBtn.Parent           = main
+Instance.new("UICorner", plusBtn).CornerRadius = UDim.new(1, 0)
+local plusStroke = Instance.new("UIStroke")
+plusStroke.Color     = Color3.fromRGB(100, 160, 220)
+plusStroke.Thickness = 1
+plusStroke.Parent    = plusBtn
+
+local sliderTrack = Instance.new("Frame")
+sliderTrack.Name             = "SliderTrack"
+sliderTrack.Size             = UDim2.fromOffset(144, 20)
+sliderTrack.Position         = UDim2.fromOffset(44, 329)
+sliderTrack.BackgroundColor3 = Color3.fromRGB(30, 60, 100)
+sliderTrack.BorderSizePixel  = 0
+sliderTrack.Parent           = main
+Instance.new("UICorner", sliderTrack).CornerRadius = UDim.new(1, 0)
+
+local sliderFill = Instance.new("Frame")
+sliderFill.Name             = "SliderFill"
+sliderFill.Size             = UDim2.new(0, 0, 1, 0)
+sliderFill.BackgroundColor3 = Color3.fromRGB(100, 160, 220)
+sliderFill.BorderSizePixel  = 0
+sliderFill.Parent           = sliderTrack
+Instance.new("UICorner", sliderFill).CornerRadius = UDim.new(1, 0)
+
+local sliderKnob = Instance.new("Frame")
+sliderKnob.Name             = "SliderKnob"
+sliderKnob.Size             = UDim2.fromOffset(16, 16)
+sliderKnob.Position         = UDim2.new(0, -8, 0.5, -8)
+sliderKnob.BackgroundColor3 = Color3.fromRGB(240, 245, 255)
+sliderKnob.BorderSizePixel  = 0
+sliderKnob.Parent           = sliderTrack
+Instance.new("UICorner", sliderKnob).CornerRadius = UDim.new(1, 0)
+
+-- ============ STATE & CONFIG ============
+local buyEnabled     = false
+local collectEnabled = false
+local batEnabled     = false
+local autoTpEnabled  = false
+
+local CONFIG = {
+    BUY_RANGE                = 85,
+    PICKUP_RANGE             = 300,
+    PICKUP_TELEPORT_DELAY    = 0.07,
+    PICKUP_TELEPORT_COOLDOWN = 0.12,
+
+    COLLECT_RANGE            = 900,
+    COLLECT_RATE             = 0.012,
+    COLLECT_DOUBLE_GAP       = 0.006,
+    BAT_RANGE                = 800,
+    BAT_TELEPORT_RATE        = 0.04,
+    BAT_SWING_RATE           = 0.05,
+
+    AUTO_TP_RANGE            = 900,
+    AUTO_TP_TICK             = 0.04,
+    AUTO_TP_ARRIVE_WAIT      = 0.18,
+    AUTO_TP_AT_PET_HOLD      = 0.14,
+    AUTO_TP_BACK_WAIT        = 0.30,
+    AUTO_TP_BASE_COOLDOWN    = 0.15,
+
+    CANDY_KEYWORDS           = { "candy", "permen", "cane", "sweet", "sugar", "lollipop", "choco", "treat" },
+    PICKUP_KEYWORDS          = { "pickup", "pick up", "ambil", "take", "grab", "klaim", "claim", "collect", "pungut" },
+    MAX_CANDY_SIZE           = 25,
+}
+
+-- ============ HELPERS ============
+local function getChar()
+    return player.Character
+end
+
+local function getRoot()
+    local char = getChar()
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHumanoid()
+    local char = getChar()
+    return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function hasKeyword(name, list)
+    local low = string.lower(name or "")
+    for _, kw in ipairs(list) do
+        if string.find(low, kw, 1, true) then return true end
+    end
+    return false
+end
+
+local function getPartAndPos(obj)
+    if obj:IsA("BasePart") then
+        return obj, obj.Position
+    elseif obj:IsA("Model") then
+        if obj.PrimaryPart then
+            return obj.PrimaryPart, obj.PrimaryPart.Position
+        end
+        for _, d in ipairs(obj:GetDescendants()) do
+            if d:IsA("BasePart") then
+                return d, d.Position
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function partTooBig(part, maxSize)
+    if not part then return true end
+    local s = part.Size
+    return math.max(s.X, s.Y, s.Z) > maxSize
+end
+
+-- ============ DETEKSI BASE MILIK SENDIRI ============
+local cachedBaseCF, cachedBasePos, cachedBaseVerified = nil, nil, false
+
+local function nameMatchesPlayerText(name)
+    if not name or name == "" then return false end
+    local low = string.lower(name)
+    if player.Name ~= "" and string.find(low, string.lower(player.Name), 1, true) then return true end
+    if player.DisplayName ~= "" and string.find(low, string.lower(player.DisplayName), 1, true) then return true end
+    return false
+end
+
+local function nameMatchesOtherPlayerText(name)
+    if not name or name == "" then return false end
+    local low = string.lower(name)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player then
+            if plr.Name ~= "" and string.find(low, string.lower(plr.Name), 1, true) then return true end
+            if plr.DisplayName ~= "" and string.find(low, string.lower(plr.DisplayName), 1, true) then return true end
+        end
+    end
+    return false
+end
+
+local function ownershipOf(obj)
+    for _, key in ipairs({"Owner","UserId","OwnerId","OwnerUserId","Player","OwnerName","ClaimedBy","Creator","PlayerId"}) do
+        local ok, val = pcall(function() return obj:GetAttribute(key) end)
+        if ok and val ~= nil then
+            local t = typeof(val)
+            if t == "number" then
+                if val == player.UserId then return "self" end
+                if val > 0 and val ~= player.UserId then return "other" end
+            elseif t == "string" then
+                if nameMatchesPlayerText(val) then return "self" end
+                if nameMatchesOtherPlayerText(val) then return "other" end
+            elseif t == "Instance" then
+                if val == player then return "self" end
+                if val:IsA("Player") then return "other" end
+            end
+        end
+    end
+    for _, d in ipairs(obj:GetDescendants()) do
+        if d:IsA("IntValue") then
+            local n = string.lower(d.Name)
+            if string.find(n, "owner", 1, true) or string.find(n, "userid", 1, true) or string.find(n, "player", 1, true) then
+                if d.Value == player.UserId then return "self" end
+                if d.Value > 0 then return "other" end
+            end
+        elseif d:IsA("StringValue") then
+            local n = string.lower(d.Name)
+            if string.find(n, "owner", 1, true) or string.find(n, "player", 1, true) then
+                if nameMatchesPlayerText(d.Value) then return "self" end
+                if nameMatchesOtherPlayerText(d.Value) then return "other" end
+            end
+        elseif d:IsA("ObjectValue") then
+            local n = string.lower(d.Name)
+            if string.find(n, "owner", 1, true) or string.find(n, "player", 1, true) then
+                if d.Value == player then return "self" end
+                if d.Value and d.Value:IsA("Player") then return "other" end
+            end
+        elseif d:IsA("BillboardGui") then
+            for _, t in ipairs(d:GetDescendants()) do
+                if (t:IsA("TextLabel") or t:IsA("TextButton")) and t.Text then
+                    if nameMatchesPlayerText(t.Text) then return "self" end
+                    if nameMatchesOtherPlayerText(t.Text) then return "other" end
+                end
+            end
+        end
+    end
+    if nameMatchesPlayerText(obj.Name) then return "self" end
+    local p = obj.Parent
+    local depth = 0
+    while p and p ~= workspace and depth < 3 do
+        if nameMatchesPlayerText(p.Name) then return "self" end
+        if nameMatchesOtherPlayerText(p.Name) then return "other" end
+        p = p.Parent
+        depth = depth + 1
+    end
+    return nil
+end
+
+local function isInsideAnyCharacterOrTool(obj)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        local c = plr.Character
+        if c and (obj == c or obj:IsDescendantOf(c)) then return true end
+    end
+    local cur = obj
+    while cur and cur ~= workspace do
+        if cur:IsA("Tool") then return true end
+        cur = cur.Parent
+    end
+    return false
+end
+
+local function resolveRefPart(container)
+    for _, d in ipairs(container:GetDescendants()) do
+        if d:IsA("SpawnLocation") then return d end
+    end
+    local keywordPart, biggest, biggestVol = nil, nil, 0
+    for _, d in ipairs(container:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local low = string.lower(d.Name)
+            if not keywordPart and (string.find(low, "spawn", 1, true)
+                or string.find(low, "pad", 1, true)
+                or string.find(low, "base", 1, true)
+                or string.find(low, "plot", 1, true)
+                or string.find(low, "home", 1, true)) then
+                keywordPart = d
+            end
+            local vol = d.Size.X * d.Size.Y * d.Size.Z
+            if vol > biggestVol and d.Size.Y < 25 then
+                biggestVol = vol
+                biggest = d
+            end
+        end
+    end
+    return keywordPart or biggest
+end
+
+local function detectOwnBase()
+    local bestOwned, bestOwnedScore = nil, 0
+    local function scanContainer(container, depth)
+        for _, c in ipairs(container:GetChildren()) do
+            if c:IsA("Model") then
+                if not isInsideAnyCharacterOrTool(c) and ownershipOf(c) == "self" then
+                    local partCount = 0
+                    for _, d in ipairs(c:GetDescendants()) do
+                        if d:IsA("BasePart") then partCount = partCount + 1 end
+                    end
+                    if partCount >= 3 then
+                        local low = string.lower(c.Name)
+                        local score = 1 + partCount * 0.05
+                        if string.find(low, "base", 1, true)
+                        or string.find(low, "plot", 1, true)
+                        or string.find(low, "home", 1, true)
+                        or string.find(low, "rumah", 1, true) then
+                            score = score + 6
+                        end
+                        if score > bestOwnedScore then
+                            bestOwnedScore = score
+                            bestOwned = c
+                        end
+                    end
+                end
+            elseif c:IsA("Folder") and depth < 2 then
+                scanContainer(c, depth + 1)
+            end
+        end
+    end
+    scanContainer(workspace, 0)
+
+    if bestOwned then
+        local ref = resolveRefPart(bestOwned)
+        if ref then
+            return ref.CFrame + Vector3.new(0, 3, 0), ref.Position, true
+        end
+    end
+
+    local spawns = {}
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("SpawnLocation") then
+            table.insert(spawns, obj)
+        end
+    end
+    if #spawns == 1 then
+        local s = spawns[1]
+        if ownershipOf(s) ~= "other" then
+            return s.CFrame + Vector3.new(0, 3, 0), s.Position, true
+        end
+    end
+
+    return nil, nil, false
+end
+
+local function refreshBase(allowFallback)
+    local cf, pos, verified = detectOwnBase()
+    if cf then
+        cachedBaseCF  = cf
+        cachedBasePos = pos
+        cachedBaseVerified = verified
+        return true
+    end
+    if allowFallback then
+        local root = getRoot()
+        if root then
+            cachedBaseCF  = root.CFrame
+            cachedBasePos = root.Position
+            cachedBaseVerified = false
+            return true
+        end
+    end
+    return false
+end
+
+-- ============ PROMPT FILTER ============
+local function isSoldOut(prompt)
+    local node = prompt.Parent
+    if node then
+        for _, d in ipairs(node:GetDescendants()) do
+            if d:IsA("TextLabel") or d:IsA("TextButton") then
+                local t = string.lower(d.Text or "")
+                if d.Visible and (string.find(t, "sold out", 1, true)
+                    or string.find(t, "soldout", 1, true)
+                    or string.find(t, "habis", 1, true)) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function isPetBuyPrompt(prompt)
+    if not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled then return false end
+    local action = string.lower(prompt.ActionText or "")
+    local obj    = string.lower(prompt.ObjectText or "")
+    if not (string.find(action, "beli", 1, true) or string.find(action, "buy", 1, true)) then return false end
+    if string.find(action, "open", 1, true) or string.find(action, "buka", 1, true)
+    or string.find(obj, "machine", 1, true) or string.find(obj, "mesin", 1, true)
+    or string.find(obj, "fuse", 1, true) then
+        return false
+    end
+    local hasPrice = string.find(obj, "$", 1, true) ~= nil or string.find(obj, "%d") ~= nil
+    if not hasPrice then return false end
+    if isSoldOut(prompt) then return false end
+    return true
+end
+
+local function isPickupPrompt(prompt)
+    if not prompt or not prompt:IsA("ProximityPrompt") or not prompt.Enabled then return false end
+    local action = string.lower(prompt.ActionText or "")
+    local obj    = string.lower(prompt.ObjectText or "")
+    if string.find(action, "open", 1, true) or string.find(action, "buka", 1, true)
+    or string.find(obj, "machine", 1, true) or string.find(obj, "mesin", 1, true)
+    or string.find(obj, "fuse", 1, true) then
+        return false
+    end
+    for _, kw in ipairs(CONFIG.PICKUP_KEYWORDS) do
+        if string.find(action, kw, 1, true) then return true end
+        if string.find(obj, kw, 1, true) then return true end
+    end
+    return false
+end
+
+local function getPromptPart(prompt)
+    local parent = prompt.Parent
+    if not parent then return nil end
+    if parent:IsA("BasePart") then return parent end
+    if parent:IsA("Attachment") and parent.Parent and parent.Parent:IsA("BasePart") then return parent.Parent end
+    if parent:IsA("Model") then
+        if parent.PrimaryPart then return parent.PrimaryPart end
+        for _, d in ipairs(parent:GetDescendants()) do
+            if d:IsA("BasePart") then return d end
+        end
+    end
+    if parent.Parent then
+        if parent.Parent:IsA("BasePart") then return parent.Parent end
+        if parent.Parent:IsA("Model") then
+            if parent.Parent.PrimaryPart then return parent.Parent.PrimaryPart end
+            for _, d in ipairs(parent.Parent:GetDescendants()) do
+                if d:IsA("BasePart") then return d end
+            end
+        end
+    end
+    return nil
+end
+
+-- ============ INSTANT PROMPT FIRE ============
+local promptFireCd = setmetatable({}, { __mode = "k" })
+local FIRE_CD = 0.12
+
+local function forcePromptZero(prompt)
+    if not prompt or not prompt.Parent then return end
+    pcall(function() prompt.HoldDuration = 0 end)
+    pcall(function() prompt.RequiresLineOfSight = false end)
+    pcall(function() prompt.MaxActivationDistance = math.huge end)
+end
+
+local function firePromptInstant(prompt)
+    if not prompt or not prompt.Parent or not prompt.Enabled then return end
+
+    local now = tick()
+    local cd = promptFireCd[prompt] or 0
+    if now < cd then return end
+    promptFireCd[prompt] = now + FIRE_CD
+
+    forcePromptZero(prompt)
+
+    pcall(function()
+        if firesignal and prompt.Triggered then
+            firesignal(prompt.Triggered)
+        end
+    end)
+
+    pcall(function()
+        if getconnections and prompt.Triggered then
+            for _, conn in ipairs(getconnections(prompt.Triggered)) do
+                if conn and conn.Function then
+                    task.spawn(conn.Function)
+                end
+            end
+        end
+    end)
+
+    pcall(function()
+        if fireproximityprompt then
+            fireproximityprompt(prompt)
+        end
+    end)
+
+    task.spawn(function()
+        if not prompt or not prompt.Parent or not prompt.Enabled then return end
+        pcall(function() prompt:InputHoldBegin() end)
+        task.wait(0.03)
+        if not prompt or not prompt.Parent then return end
+        pcall(function() prompt:InputHoldEnd() end)
+    end)
+end
+
+-- ============ CACHE ============
+local promptCache = {}
+local clickCache  = {}
+local toolCache   = {}
+
+local function registerAllIn(obj)
+    if obj:IsA("ProximityPrompt") then
+        promptCache[obj] = true
+        forcePromptZero(obj)
+    end
+    if obj:IsA("ClickDetector") then clickCache[obj] = true end
+    if obj:IsA("Tool") then toolCache[obj] = true end
+    for _, d in ipairs(obj:GetDescendants()) do
+        if d:IsA("ProximityPrompt") then
+            promptCache[d] = true
+            forcePromptZero(d)
+        end
+        if d:IsA("ClickDetector") then clickCache[d] = true end
+        if d:IsA("Tool") then toolCache[d] = true end
+    end
+end
+
+for _, d in ipairs(workspace:GetDescendants()) do
+    if d:IsA("ProximityPrompt") then
+        promptCache[d] = true
+        forcePromptZero(d)
+    end
+    if d:IsA("ClickDetector") then clickCache[d] = true end
+    if d:IsA("Tool") then toolCache[d] = true end
+end
+
+workspace.DescendantAdded:Connect(registerAllIn)
+workspace.DescendantRemoving:Connect(function(obj)
+    promptCache[obj] = nil
+    clickCache[obj]  = nil
+    toolCache[obj]   = nil
+end)
+
+-- ============ INSTANT PICKUP (dipanggil hanya saat buyEnabled) ============
+local lastPickupTele = 0
+
+local function findNearestPickup()
+    local root = getRoot()
+    if not root then return nil end
+    local pos = root.Position
+    local best, bestPart, bestDist = nil, nil, CONFIG.PICKUP_RANGE
+
+    for prompt in pairs(promptCache) do
+        if prompt and prompt.Parent and prompt.Enabled and isPickupPrompt(prompt) then
+            local part = getPromptPart(prompt)
+            if part then
+                local d = (part.Position - pos).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    best = prompt
+                    bestPart = part
+                end
+            end
+        elseif not prompt.Parent then
+            promptCache[prompt] = nil
+        end
+    end
+    return best, bestPart, bestDist
+end
+
+local function instantPickupTick()
+    if not buyEnabled then return end  -- guard ganda: cuma jalan kalau toggle ON
+
+    local root = getRoot()
+    if not root then return end
+    local now = tick()
+
+    local prompt, part, dist = findNearestPickup()
+    if not prompt or not part then return end
+
+    if dist <= CONFIG.BUY_RANGE then
+        firePromptInstant(prompt)
+    elseif now - lastPickupTele >= CONFIG.PICKUP_TELEPORT_COOLDOWN then
+        lastPickupTele = now
+        root.CFrame = CFrame.new(part.Position + Vector3.new(0, 2, 0))
+        task.delay(CONFIG.PICKUP_TELEPORT_DELAY, function()
+            if not buyEnabled then return end   -- kalau toggle dimatiin di tengah delay, abort
+            if prompt and prompt.Parent then
+                firePromptInstant(prompt)
+                task.delay(0.05, function()
+                    if not buyEnabled then return end
+                    if prompt and prompt.Parent then
+                        promptFireCd[prompt] = 0
+                        firePromptInstant(prompt)
+                    end
+                end)
+            end
+        end)
+        pcall(function()
+            if firetouchinterest then
+                firetouchinterest(root, part, 0)
+                task.wait(0.01)
+                firetouchinterest(root, part, 1)
+            end
+        end)
+    end
+end
+
+-- ============ INSTANT BUY ============
+local function scanInstantBuy()
+    if not buyEnabled then return end  -- guard ganda
+
+    local root = getRoot()
+    if not root then return end
+    local pos = root.Position
+    local char = getChar()
+    local hum  = getHumanoid()
+    local r2 = CONFIG.BUY_RANGE * CONFIG.BUY_RANGE
+
+    for prompt in pairs(promptCache) do
+        if prompt and prompt.Parent and prompt.Enabled then
+            forcePromptZero(prompt)
+            if isPetBuyPrompt(prompt) then
+                local part = getPromptPart(prompt)
+                if part then
+                    local dp = part.Position - pos
+                    if dp.X*dp.X + dp.Y*dp.Y + dp.Z*dp.Z <= r2 then
+                        firePromptInstant(prompt)
+                    end
+                end
+            end
+        else
+            promptCache[prompt] = nil
+        end
+    end
+
+    for cd in pairs(clickCache) do
+        if cd and cd.Parent and cd.Parent:IsA("BasePart") then
+            local par = cd.Parent
+            local lowName = string.lower(par.Name .. " " .. cd.Name)
+            if not string.find(lowName, "open", 1, true)
+            and not string.find(lowName, "fuse", 1, true)
+            and not string.find(lowName, "machine", 1, true)
+            and not string.find(lowName, "mesin", 1, true) then
+                local dp = par.Position - pos
+                if dp.X*dp.X + dp.Y*dp.Y + dp.Z*dp.Z <= r2 then
+                    pcall(function()
+                        if fireclickdetector then fireclickdetector(cd) else cd:FireClick(player) end
+                    end)
+                end
+            end
+        else
+            clickCache[cd] = nil
+        end
+    end
+
+    if char and hum then
+        for tool in pairs(toolCache) do
+            if tool and tool.Parent == workspace then
+                local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+                if handle then
+                    local dp = handle.Position - pos
+                    if dp.X*dp.X + dp.Y*dp.Y + dp.Z*dp.Z <= r2 then
+                        pcall(function() tool.Parent = char end)
+                        pcall(function() hum:EquipTool(tool) end)
+                    end
+                end
+            elseif not tool.Parent then
+                toolCache[tool] = nil
+            end
+        end
+    end
+end
+
+-- ============ AUTO COLLECT ============
+local function findNearestCandy()
+    local root = getRoot()
+    if not root then return nil end
+    local pos = root.Position
+    local best, bestDist = nil, CONFIG.COLLECT_RANGE
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj ~= getChar()
+        and not (getChar() and obj:IsDescendantOf(getChar()))
+        and (obj:IsA("BasePart") or obj:IsA("Model"))
+        and hasKeyword(obj.Name, CONFIG.CANDY_KEYWORDS) then
+            local part, cpos = getPartAndPos(obj)
+            if part and cpos and not partTooBig(part, CONFIG.MAX_CANDY_SIZE) then
+                local d = (cpos - pos).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    best = part
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function firePromptsNear(part)
+    if not part then return end
+    for _, d in ipairs(part:GetDescendants()) do
+        if d:IsA("ProximityPrompt") and d.Enabled then
+            promptFireCd[d] = 0
+            firePromptInstant(d)
+        elseif d:IsA("ClickDetector") then
+            pcall(function()
+                if fireclickdetector then fireclickdetector(d) else d:FireClick(player) end
+            end)
+        end
+    end
+    local par = part.Parent
+    if par then
+        for _, d in ipairs(par:GetDescendants()) do
+            if d:IsA("ProximityPrompt") and d.Enabled then
+                promptFireCd[d] = 0
+                firePromptInstant(d)
+            elseif d:IsA("ClickDetector") then
+                pcall(function()
+                    if fireclickdetector then fireclickdetector(d) else d:FireClick(player) end
+                end)
+            end
+        end
+    end
+end
+
+local function collectCandyDouble(part)
+    local root = getRoot()
+    if not root or not part or not part.Parent then return end
+
+    local baseCF = CFrame.new(part.Position)
+    local awayCF = CFrame.new(part.Position + Vector3.new(2, 0, 2))
+
+    root.CFrame = baseCF
+    firePromptsNear(part)
+
+    task.delay(CONFIG.COLLECT_DOUBLE_GAP, function()
+        local r = getRoot()
+        if not r or not part.Parent then return end
+        r.CFrame = awayCF
+        task.wait(0.001)
+        if not r or not part.Parent then return end
+        r.CFrame = baseCF
+        firePromptsNear(part)
+    end)
+end
+
+-- ============ AUTO BAT ============
+local function findBat()
+    local char = getChar()
+    if not char then return nil end
+    local backpack = player:FindFirstChild("Backpack")
+    for _, container in ipairs({ char, backpack }) do
+        if container then
+            for _, item in ipairs(container:GetChildren()) do
+                if item:IsA("Tool") and string.find(string.lower(item.Name), "bat", 1, true) then
+                    return item
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function equipBat()
+    local tool = findBat()
+    local char = getChar()
+    local hum  = getHumanoid()
+    if not tool or not char or not hum then return nil end
+    if tool.Parent ~= char then
+        pcall(function() hum:EquipTool(tool) end)
+    end
+    return tool
+end
+
+local function findNearestPlayer()
+    local root = getRoot()
+    if not root then return nil end
+    local pos = root.Position
+    local best, bestDist = nil, CONFIG.BAT_RANGE
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player then
+            local pchar = plr.Character
+            local phum  = pchar and pchar:FindFirstChildOfClass("Humanoid")
+            local proot = pchar and pchar:FindFirstChild("HumanoidRootPart")
+            if phum and proot and phum.Health > 0 then
+                local d = (proot.Position - pos).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    best = plr
+                end
+            end
+        end
+    end
+    return best
+end
+
+local lastSwing = 0
+local function autoBatTick()
+    local tool = equipBat()
+    local target = findNearestPlayer()
+    local root = getRoot()
+    if not target or not root then return end
+
+    local targetRoot = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+    if not targetRoot then return end
+
+    root.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 3)
+
+    if tool then
+        local now = tick()
+        if now - lastSwing >= CONFIG.BAT_SWING_RATE then
+            lastSwing = now
+            pcall(function() tool:Activate() end)
+        end
+    end
+end
+
+-- ============ AUTO TELEPORT ============
+local tpPhase         = "idle"
+local tpPhaseStart    = 0
+local tpPrompt        = nil
+local promptBlacklist = {}
+
+local function findNearestPetPrompt(refPos)
+    local now = tick()
+    local bestPrompt, bestPart, bestDist = nil, nil, CONFIG.AUTO_TP_RANGE
+
+    for prompt in pairs(promptCache) do
+        if prompt and prompt.Parent and isPetBuyPrompt(prompt) then
+            local bl = promptBlacklist[prompt]
+            if not bl or now >= bl then
+                local part = getPromptPart(prompt)
+                if part then
+                    local d = (part.Position - refPos).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        bestPrompt = prompt
+                        bestPart = part
+                    end
+                end
+            end
+        else
+            promptCache[prompt] = nil
+        end
+    end
+    return bestPrompt, bestPart
+end
+
+local function autoTeleportTick()
+    if not autoTpEnabled then return end
+
+    local root = getRoot()
+    if not root then return end
+
+    if not cachedBaseCF then
+        if not refreshBase(true) then return end
+    end
+    if not cachedBaseVerified then
+        refreshBase(false)
+    end
+
+    local now = tick()
+
+    if tpPhase == "idle" then
+        tpPhaseStart = now
+        local refPos = cachedBasePos or root.Position
+        local prompt, part = findNearestPetPrompt(refPos)
+        if not prompt or not part then
+            tpPhase = "cooldown"
+            tpPhaseStart = now
+            return
+        end
+        tpPrompt = prompt
+        root.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 0))
+        tpPhase = "toPet"
+        tpPhaseStart = now
+
+    elseif tpPhase == "toPet" then
+        if now - tpPhaseStart >= CONFIG.AUTO_TP_ARRIVE_WAIT then
+            if tpPrompt and tpPrompt.Parent then
+                promptFireCd[tpPrompt] = 0
+                firePromptInstant(tpPrompt)
+                task.delay(0.05, function()
+                    if tpPrompt and tpPrompt.Parent then
+                        promptFireCd[tpPrompt] = 0
+                        firePromptInstant(tpPrompt)
+                    end
+                end)
+                promptBlacklist[tpPrompt] = now + 4
+            end
+            tpPhase = "atPet"
+            tpPhaseStart = now
+        end
+
+    elseif tpPhase == "atPet" then
+        if now - tpPhaseStart >= CONFIG.AUTO_TP_AT_PET_HOLD then
+            if cachedBaseCF then
+                root.CFrame = cachedBaseCF
+            elseif cachedBasePos then
+                root.CFrame = CFrame.new(cachedBasePos + Vector3.new(0, 3, 0))
+            end
+            tpPhase = "returning"
+            tpPhaseStart = now
+        end
+
+    elseif tpPhase == "returning" then
+        if now - tpPhaseStart >= CONFIG.AUTO_TP_BACK_WAIT then
+            tpPhase = "cooldown"
+            tpPhaseStart = now
+        end
+
+    elseif tpPhase == "cooldown" then
+        if now - tpPhaseStart >= CONFIG.AUTO_TP_BASE_COOLDOWN then
+            tpPhase = "idle"
+        end
+    end
+end
+
+-- ============ SPEED SLIDER ============
+local function updateSpeedUI()
+    local frac = (speedValue - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)
+    sliderFill.Size = UDim2.new(frac, 0, 1, 0)
+    sliderKnob.Position = UDim2.new(frac, -8, 0.5, -8)
+    speedValueLabel.Text = tostring(speedValue)
+end
+
+local function applySpeedNow()
+    local char = getChar()
+    if char then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            pcall(function() hum.WalkSpeed = speedValue end)
+        end
+    end
+end
+
+local function setSpeed(newValue)
+    newValue = math.clamp(math.floor(newValue + 0.5), SPEED_MIN, SPEED_MAX)
+    if newValue == speedValue then return end
+    speedValue = newValue
+    updateSpeedUI()
+    applySpeedNow()
+end
+
+local speedDragging = false
+
+sliderTrack.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        speedDragging = true
+        local mouseX = input.Position.X
+        local trackPos = sliderTrack.AbsolutePosition.X
+        local trackWidth = sliderTrack.AbsoluteSize.X
+        if trackWidth > 0 then
+            local frac = math.clamp((mouseX - trackPos) / trackWidth, 0, 1)
+            setSpeed(SPEED_MIN + frac * (SPEED_MAX - SPEED_MIN))
+        end
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if not speedDragging then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+    or input.UserInputType == Enum.UserInputType.Touch then
+        local mouseX = input.Position.X
+        local trackPos = sliderTrack.AbsolutePosition.X
+        local trackWidth = sliderTrack.AbsoluteSize.X
+        if trackWidth > 0 then
+            local frac = math.clamp((mouseX - trackPos) / trackWidth, 0, 1)
+            setSpeed(SPEED_MIN + frac * (SPEED_MAX - SPEED_MIN))
+        end
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        speedDragging = false
+    end
+end)
+
+local holdingPlus, holdingMinus = false, false
+
+local function startHold(direction)
+    setSpeed(speedValue + direction)
+    task.spawn(function()
+        task.wait(0.35)
+        while (direction > 0 and holdingPlus) or (direction < 0 and holdingMinus) do
+            setSpeed(speedValue + direction)
+            task.wait(0.07)
+        end
+    end)
+end
+
+plusBtn.MouseButton1Down:Connect(function() holdingPlus = true; startHold(1) end)
+plusBtn.MouseButton1Up:Connect(function() holdingPlus = false end)
+plusBtn.MouseLeave:Connect(function() holdingPlus = false end)
+
+minusBtn.MouseButton1Down:Connect(function() holdingMinus = true; startHold(-1) end)
+minusBtn.MouseButton1Up:Connect(function() holdingMinus = false end)
+minusBtn.MouseButtonLeave:Connect(function() holdingMinus = false end)
+
+updateSpeedUI()
+
+RunService.Heartbeat:Connect(function()
+    if speedValue <= SPEED_MIN then return end
+    local char = getChar()
+    if char then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.WalkSpeed ~= speedValue then
+            pcall(function() hum.WalkSpeed = speedValue end)
+        end
+    end
+end)
+
+-- ============ MAIN LOOP (semua fitur gated by toggle) ============
+local collectAcc = 0
+local batAcc     = 0
+local tpAcc      = 0
+
+RunService.Heartbeat:Connect(function(dt)
+    -- Instant Buy: HANYA saat toggle ON
+    if buyEnabled then
+        pcall(scanInstantBuy)
+        pcall(instantPickupTick)
+    end
+
+    -- Auto Collect: HANYA saat toggle ON
+    if collectEnabled then
+        collectAcc = collectAcc + dt
+        if collectAcc >= CONFIG.COLLECT_RATE then
+            collectAcc = 0
+            local candy = findNearestCandy()
+            if candy then
+                pcall(collectCandyDouble, candy)
+            end
+        end
+    end
+
+    -- Auto Bat: HANYA saat toggle ON
+    if batEnabled then
+        batAcc = batAcc + dt
+        if batAcc >= CONFIG.BAT_TELEPORT_RATE then
+            batAcc = 0
+            pcall(autoBatTick)
+        end
+    end
+
+    -- Auto Teleport: HANYA saat toggle ON
+    if autoTpEnabled then
+        tpAcc = tpAcc + dt
+        if tpAcc >= CONFIG.AUTO_TP_TICK then
+            tpAcc = 0
+            pcall(autoTeleportTick)
+        end
+    end
+end)
+
+-- ============ TOGGLE HANDLERS ============
+local function styleToggle(btn, baseText, state)
+    btn.Text = baseText .. (state and "  :  ON" or "  :  OFF")
+    btn.BackgroundColor3 = state
+        and Color3.fromRGB(45, 145, 115)
+        or Color3.fromRGB(48, 105, 165)
+end
+
+buyBtn.MouseButton1Click:Connect(function()
+    buyEnabled = not buyEnabled
+    styleToggle(buyBtn, "INSTANT BUY", buyEnabled)
+end)
+
+collectBtn.MouseButton1Click:Connect(function()
+    collectEnabled = not collectEnabled
+    styleToggle(collectBtn, "AUTO COLLECT", collectEnabled)
+end)
+
+batBtn.MouseButton1Click:Connect(function()
+    batEnabled = not batEnabled
+    styleToggle(batBtn, "AUTO BAT", batEnabled)
+end)
+
+autoTpBtn.MouseButton1Click:Connect(function()
+    autoTpEnabled = not autoTpEnabled
+    styleToggle(autoTpBtn, "AUTO TELEPORT", autoTpEnabled)
+    if autoTpEnabled then
+        cachedBaseCF, cachedBasePos, cachedBaseVerified = nil, nil, false
+        tpPhase = "idle"
+        tpPhaseStart = 0
+        promptBlacklist = {}
+        refreshBase(true)
+    else
+        local root = getRoot()
+        if root and cachedBaseCF then
+            pcall(function() root.CFrame = cachedBaseCF end)
+        end
+        tpPhase = "idle"
+    end
+end)
+
+player.CharacterAdded:Connect(function(char)
+    task.spawn(function()
+        task.wait(0.5)
+        if autoTpEnabled then
+            refreshBase(false)
+            tpPhase = "idle"
+        end
+        if speedValue > SPEED_MIN then
+            local hum = char:FindFirstChildOfClass("Humanoid") or (char.WaitForChild and char:WaitForChild("Humanoid", 3))
+            if hum then
+                pcall(function() hum.WalkSpeed = speedValue end)
+            end
+        end
+    end)
+end)
+
+-- ============ MINIMIZE ============
+local minimized = false
+local fullH = 370
+local minH  = 48
+
+minimize.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    main.Size = minimized and UDim2.fromOffset(245, minH) or UDim2.fromOffset(245, fullH)
+    buyBtn.Visible          = not minimized
+    collectBtn.Visible      = not minimized
+    batBtn.Visible          = not minimized
+    autoTpBtn.Visible       = not minimized
+    speedLabel.Visible      = not minimized
+    speedValueLabel.Visible = not minimized
+    minusBtn.Visible        = not minimized
+    plusBtn.Visible         = not minimized
+    sliderTrack.Visible     = not minimized
+    minimize.Text           = minimized and "+" or "−"
+end)
+
+-- ============ DRAG ============
+local dragging, dragStart, startPosition = false, nil, nil
+
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging      = true
+        dragStart     = input.Position
+        startPosition = main.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+        local delta = input.Position - dragStart
+        main.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)

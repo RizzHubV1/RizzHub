@@ -1,4 +1,6 @@
 -- Rizz Feature
+-- Auto Star (kenceng + double) + Auto Taco (kalem, skip brainrot milik sendiri)
+-- Fix: Auto Star tidak mengunci player/character yang namanya mengandung "Star".
 
 local Players    = game:GetService("Players")
 local UIS        = game:GetService("UserInputService")
@@ -10,13 +12,14 @@ local playerGui = player:WaitForChild("PlayerGui")
 local old = playerGui:FindFirstChild("RizzFeature")
 if old then old:Destroy() end
 
+-- ============ CONFIG ============
 local CONFIG = {
     STAR_RANGE          = 650,
-    STAR_COOLDOWN       = 0.03,
-    STAR_OBJ_COOLDOWN   = 0.45,
-    STAR_DOUBLE_GAP     = 0.012,
+    STAR_COOLDOWN       = 0.10,
+    STAR_OBJ_COOLDOWN   = 1.2,
+    STAR_DOUBLE_GAP     = 0.025,
     STAR_AWAY_OFFSET    = Vector3.new(3, 3, 3),
-    STAR_RETURN_WAIT    = 0.004,
+    STAR_RETURN_WAIT    = 0.008,
 
     TACO_RANGE          = 950,
     TACO_COOLDOWN       = 0.42,
@@ -32,9 +35,10 @@ local CONFIG = {
     GROUND_RAY_DIST     = 6,
     MAX_VERTICAL_SPEED  = 6,
     SPAWN_SETTLE_TIME   = 0.6,
-    TOUCH_DELAY         = 0.006,
+    TOUCH_DELAY         = 0.02,
 }
 
+-- ============ STATE ============
 local starEnabled = false
 local tacoEnabled = false
 
@@ -45,25 +49,26 @@ local objCooldown   = setmetatable({}, { __mode = "k" })
 local spawnTime     = setmetatable({}, { __mode = "k" })
 local lastStarTele  = 0
 local lastTacoTele  = 0
-local starBusyUntil = 0
-local tacoBusyUntil = 0
+local busyUntil     = 0
 
 local rayParams = RaycastParams.new()
 rayParams.FilterType  = Enum.RaycastFilterType.Exclude
 rayParams.IgnoreWater = true
 
+-- ============ THEME ============
 local THEME = {
     bg           = Color3.fromRGB(8, 8, 10),
-    headerBg     = Color3.fromRGB(28, 68, 130),
-    headerLine   = Color3.fromRGB(95, 155, 225),
-    titleWhite   = Color3.fromRGB(255, 255, 255),
-    pattern      = Color3.fromRGB(24, 38, 70),
-    stroke       = Color3.fromRGB(65, 125, 205),
-    off          = Color3.fromRGB(48, 105, 165),
-    on           = Color3.fromRGB(45, 145, 115),
-    text         = Color3.fromRGB(240, 245, 255),
+    headerBg     = Color3.fromRGB(0, 0, 0),
+    titleBlue    = Color3.fromRGB(28, 74, 168),
+    titleBlueLt  = Color3.fromRGB(52, 108, 210),
+    pattern      = Color3.fromRGB(20, 40, 88),
+    stroke       = Color3.fromRGB(30, 78, 165),
+    off          = Color3.fromRGB(35, 68, 130),
+    on           = Color3.fromRGB(40, 160, 130),
+    text         = Color3.fromRGB(230, 240, 255),
 }
 
+-- ============ GUI ============
 local gui = Instance.new("ScreenGui")
 gui.Name           = "RizzFeature"
 gui.ResetOnSpawn   = false
@@ -85,30 +90,35 @@ outline.Color     = THEME.stroke
 outline.Thickness = 1.5
 outline.Parent    = main
 
-local bodyDecor = Instance.new("Frame")
-bodyDecor.Size                   = UDim2.new(1, 0, 1, -48)
-bodyDecor.Position               = UDim2.fromOffset(0, 48)
-bodyDecor.BackgroundTransparency = 1
-bodyDecor.ClipsDescendants       = true
-bodyDecor.Parent                 = main
+local header = Instance.new("Frame")
+header.Size             = UDim2.new(1, 0, 0, 48)
+header.BackgroundColor3 = THEME.headerBg
+header.BorderSizePixel  = 0
+header.ClipsDescendants = true
+header.Parent           = main
 
-local rizzMotif = {
-    { text = "Rizz", pos = UDim2.fromOffset(-10, -6),  rot = -12, size = 26, transp = 0.82 },
-    { text = "Rizz", pos = UDim2.fromOffset(70, -2),   rot = -12, size = 20, transp = 0.86 },
-    { text = "Rizz", pos = UDim2.fromOffset(150, -4),  rot = -12, size = 28, transp = 0.80 },
-    { text = "Rizz", pos = UDim2.fromOffset(20, 42),   rot = -12, size = 22, transp = 0.84 },
-    { text = "Rizz", pos = UDim2.fromOffset(100, 46),  rot = -12, size = 18, transp = 0.88 },
-    { text = "Rizz", pos = UDim2.fromOffset(170, 48),  rot = -12, size = 24, transp = 0.82 },
-    { text = "Rizz", pos = UDim2.fromOffset(-14, 92),  rot = -12, size = 28, transp = 0.80 },
-    { text = "Rizz", pos = UDim2.fromOffset(80, 96),   rot = -12, size = 22, transp = 0.84 },
-    { text = "Rizz", pos = UDim2.fromOffset(160, 98),  rot = -12, size = 20, transp = 0.86 },
-    { text = "Rizz", pos = UDim2.fromOffset(30, 142),  rot = -12, size = 26, transp = 0.82 },
-    { text = "Rizz", pos = UDim2.fromOffset(120, 146), rot = -12, size = 22, transp = 0.84 },
+local headerDecor = Instance.new("Frame")
+headerDecor.Size                   = UDim2.new(1, 0, 1, 0)
+headerDecor.BackgroundTransparency = 1
+headerDecor.ClipsDescendants       = true
+headerDecor.Parent                 = header
+
+local rizzPositions = {
+    { text = "RIZZ", pos = UDim2.fromOffset(-4, -4),  rot = -8,  size = 20, transp = 0.75 },
+    { text = "RIZZ", pos = UDim2.fromOffset(50, -4),  rot = -8,  size = 14, transp = 0.82 },
+    { text = "RIZZ", pos = UDim2.fromOffset(98, -2),  rot = -8,  size = 22, transp = 0.72 },
+    { text = "RIZZ", pos = UDim2.fromOffset(160, -4), rot = -8,  size = 16, transp = 0.80 },
+    { text = "RIZZ", pos = UDim2.fromOffset(210, -2), rot = -8,  size = 18, transp = 0.78 },
+    { text = "RIZZ", pos = UDim2.fromOffset(-14, 22), rot = -8,  size = 18, transp = 0.78 },
+    { text = "RIZZ", pos = UDim2.fromOffset(38, 24),  rot = -8,  size = 24, transp = 0.70 },
+    { text = "RIZZ", pos = UDim2.fromOffset(108, 26), rot = -8,  size = 14, transp = 0.84 },
+    { text = "RIZZ", pos = UDim2.fromOffset(150, 24), rot = -8,  size = 20, transp = 0.74 },
+    { text = "RIZZ", pos = UDim2.fromOffset(200, 26), rot = -8,  size = 16, transp = 0.82 },
 }
 
-for _, r in ipairs(rizzMotif) do
+for _, r in ipairs(rizzPositions) do
     local lbl = Instance.new("TextLabel")
-    lbl.Size                   = UDim2.fromOffset(80, 40)
+    lbl.Size                   = UDim2.fromOffset(60, 30)
     lbl.Position               = r.pos
     lbl.Rotation               = r.rot
     lbl.BackgroundTransparency = 1
@@ -118,32 +128,7 @@ for _, r in ipairs(rizzMotif) do
     lbl.Font                   = Enum.Font.GothamBlack
     lbl.TextSize               = r.size
     lbl.TextXAlignment         = Enum.TextXAlignment.Left
-    lbl.Parent                 = bodyDecor
-end
-
-local header = Instance.new("Frame")
-header.Size             = UDim2.new(1, 0, 0, 48)
-header.BackgroundColor3 = THEME.headerBg
-header.BorderSizePixel  = 0
-header.ClipsDescendants = true
-header.Parent           = main
-
-local headerDecor = Instance.new("Frame")
-headerDecor.Size                   = UDim2.new(1, -16, 1, -8)
-headerDecor.Position               = UDim2.fromOffset(8, 4)
-headerDecor.BackgroundTransparency = 1
-headerDecor.ClipsDescendants       = true
-headerDecor.Parent                 = header
-
-for i = 1, 8 do
-    local line = Instance.new("Frame")
-    line.Size                   = UDim2.fromOffset(2, 70)
-    line.Position               = UDim2.fromOffset(i * 30, -10)
-    line.Rotation               = 35
-    line.BackgroundColor3       = THEME.headerLine
-    line.BackgroundTransparency = 0.72
-    line.BorderSizePixel        = 0
-    line.Parent                 = headerDecor
+    lbl.Parent                 = headerDecor
 end
 
 local title = Instance.new("TextLabel")
@@ -151,7 +136,9 @@ title.Size                   = UDim2.new(1, -60, 1, 0)
 title.Position               = UDim2.fromOffset(14, 0)
 title.BackgroundTransparency = 1
 title.Text                   = "Rizz Feature"
-title.TextColor3             = THEME.titleWhite
+title.TextColor3             = THEME.titleBlue
+title.TextStrokeTransparency = 0.4
+title.TextStrokeColor3       = THEME.titleBlueLt
 title.TextSize               = 18
 title.Font                   = Enum.Font.GothamBlack
 title.TextXAlignment         = Enum.TextXAlignment.Left
@@ -185,16 +172,17 @@ local function createToggle(name, text, yOffset)
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 
     local stroke = Instance.new("UIStroke")
-    stroke.Color        = THEME.stroke
-    stroke.Thickness    = 1
+    stroke.Color     = THEME.stroke
+    stroke.Thickness = 1
     stroke.Transparency = 0.4
-    stroke.Parent       = btn
+    stroke.Parent    = btn
     return btn
 end
 
-local starBtn = createToggle("AutoStars", "AUTO STARS", 75)
-local tacoBtn = createToggle("AutoTaco",  "AUTO TACO",  133)
+local starBtn = createToggle("AutoStar", "AUTO STAR", 75)
+local tacoBtn = createToggle("AutoTaco", "AUTO TACO", 133)
 
+-- ============ HELPERS ============
 local function hasKeyword(name, list)
     local low = string.lower(name or "")
     for _, kw in ipairs(list) do
@@ -225,6 +213,7 @@ local function tooBig(part, maxSize)
     return math.max(s.X, s.Y, s.Z) > maxSize
 end
 
+-- ============ FIX AUTO STAR: FILTER PLAYER ============
 local function isDescendantOfPlayersService(obj)
     local cur = obj
     local depth = 0
@@ -267,6 +256,7 @@ local function isInsideCharacterOrTool(obj)
     end
     return false
 end
+-- =======================================================
 
 local function nameMatchesPlayer(name)
     if not name or name == "" then return false end
@@ -312,6 +302,7 @@ local function looksLikeTaco(obj, part)
     return false
 end
 
+-- ============ BRAINROT / OWNED TACO DETECTION ============
 local function hasIncomeBillboardIn(root)
     if not root or not root.Parent then return false end
     local ok, found = pcall(function()
@@ -508,6 +499,7 @@ local function isPlayerOwnedTaco(obj, part)
     return false
 end
 
+-- ============ GROUND CHECK ============
 local function isGrounded(part)
     if not part or not part.Parent then return false end
     local t0 = spawnTime[part.Parent] or spawnTime[part]
@@ -526,6 +518,7 @@ local function isGrounded(part)
     return false
 end
 
+-- ============ CACHE ============
 local function registerObject(obj)
     if not (obj:IsA("BasePart") or obj:IsA("Model")) then return end
     local part = getPart(obj)
@@ -558,6 +551,7 @@ workspace.DescendantRemoving:Connect(function(obj)
     tacoCache[obj] = nil
 end)
 
+-- ============ FIND NEAREST ============
 local function findNearest(cache, range, extraFilter)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -599,24 +593,25 @@ local function findNearest(cache, range, extraFilter)
     return best, bestPart
 end
 
+-- ============ TOUCH ============
 local function touchPart(root, part)
     if not root or not part or not part.Parent then return end
     pcall(function()
         if firetouchinterest then
             firetouchinterest(root, part, 0)
-            task.delay(CONFIG.TOUCH_DELAY, function()
-                if part and part.Parent and root and root.Parent then
-                    pcall(function() firetouchinterest(root, part, 1) end)
-                end
-            end)
+            task.wait(CONFIG.TOUCH_DELAY)
+            if part and part.Parent then
+                firetouchinterest(root, part, 1)
+            end
         end
     end)
 end
 
+-- ============ COLLECT STAR (KENCENG + DOUBLE) ============
 local function tryCollectStar()
     if not starEnabled then return end
     local now = tick()
-    if now < starBusyUntil then return end
+    if now < busyUntil then return end
     if now - lastStarTele < CONFIG.STAR_COOLDOWN then return end
 
     local obj, part = findNearest(starCache, CONFIG.STAR_RANGE)
@@ -628,7 +623,7 @@ local function tryCollectStar()
 
     lastStarTele = now
     objCooldown[obj] = now + CONFIG.STAR_OBJ_COOLDOWN
-    starBusyUntil = now + CONFIG.STAR_DOUBLE_GAP + CONFIG.STAR_RETURN_WAIT + 0.005
+    busyUntil = now + CONFIG.STAR_COOLDOWN + CONFIG.STAR_DOUBLE_GAP + CONFIG.STAR_RETURN_WAIT + 0.02
 
     local starPos = part.Position
     local baseCF  = CFrame.new(starPos + Vector3.new(0, 2.5, 0))
@@ -652,10 +647,11 @@ local function tryCollectStar()
     end)
 end
 
+-- ============ COLLECT TACO (KALEM) ============
 local function tryCollectTaco()
     if not tacoEnabled then return end
     local now = tick()
-    if now < tacoBusyUntil then return end
+    if now < busyUntil then return end
     if now - lastTacoTele < CONFIG.TACO_COOLDOWN then return end
 
     local obj, part = findNearest(tacoCache, CONFIG.TACO_RANGE, function(o, p)
@@ -675,12 +671,13 @@ local function tryCollectTaco()
 
     lastTacoTele = now
     objCooldown[obj] = now + CONFIG.TACO_OBJ_COOLDOWN
-    tacoBusyUntil = now + CONFIG.TACO_COOLDOWN
+    busyUntil = now + CONFIG.TACO_COOLDOWN
 
     root.CFrame = CFrame.new(part.Position + Vector3.new(0, 2.5, 0))
     touchPart(root, part)
 end
 
+-- ============ MAIN LOOP ============
 RunService.Heartbeat:Connect(function()
     if tacoEnabled then
         pcall(tryCollectTaco)
@@ -690,9 +687,10 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
+-- ============ TOGGLE HANDLERS ============
 starBtn.MouseButton1Click:Connect(function()
     starEnabled = not starEnabled
-    starBtn.Text = starEnabled and "AUTO STARS  :  ON" or "AUTO STARS  :  OFF"
+    starBtn.Text = starEnabled and "AUTO STAR  :  ON" or "AUTO STAR  :  OFF"
     starBtn.BackgroundColor3 = starEnabled and THEME.on or THEME.off
 end)
 
@@ -702,6 +700,7 @@ tacoBtn.MouseButton1Click:Connect(function()
     tacoBtn.BackgroundColor3 = tacoEnabled and THEME.on or THEME.off
 end)
 
+-- ============ MINIMIZE ============
 local minimized = false
 local fullH = 203
 local minH  = 48
@@ -711,10 +710,10 @@ minimize.MouseButton1Click:Connect(function()
     main.Size = minimized and UDim2.fromOffset(245, minH) or UDim2.fromOffset(245, fullH)
     starBtn.Visible = not minimized
     tacoBtn.Visible = not minimized
-    bodyDecor.Visible = not minimized
     minimize.Text = minimized and "+" or "−"
 end)
 
+-- ============ DRAG ============
 local dragging, dragStart, startPosition = false, nil, nil
 
 header.InputBegan:Connect(function(input)

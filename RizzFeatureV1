@@ -1,737 +1,296 @@
--- Rizz Feature
--- Auto Star (kenceng + double) + Auto Taco (kalem, skip brainrot milik sendiri)
--- Fix: Auto Star tidak mengunci player/character yang namanya mengandung "Star".
 
-local Players    = game:GetService("Players")
-local UIS        = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
+--========================================================
+--                    RIZZ STARS V2
+--              AUTO STARS + POTATO MODE
+--========================================================
 
-local player    = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local CoreGui = game:GetService("CoreGui")
 
-local old = playerGui:FindFirstChild("RizzFeature")
-if old then old:Destroy() end
+local LP = Players.LocalPlayer
 
--- ============ CONFIG ============
+-- CONFIG
 local CONFIG = {
-    STAR_RANGE          = 650,
-    STAR_COOLDOWN       = 0.10,
-    STAR_OBJ_COOLDOWN   = 1.2,
-    STAR_DOUBLE_GAP     = 0.025,
-    STAR_AWAY_OFFSET    = Vector3.new(3, 3, 3),
-    STAR_RETURN_WAIT    = 0.008,
+    ScanInterval = 0.2,
+    TeleportHeight = 3,
 
-    TACO_RANGE          = 950,
-    TACO_COOLDOWN       = 0.42,
-    TACO_OBJ_COOLDOWN   = 2.0,
+    StarNames = {
+        star = true,
+        stars = true,
+        bintang = true,
+    },
 
-    STAR_KEYWORDS       = { "star", "bintang" },
-    TACO_KEYWORDS       = { "taco", "tacos" },
-    BRAINROT_KEYWORDS   = { "brainrot", "brain", "pet", "unit", "character" },
-    MAX_STAR_SIZE       = 16,
-    MAX_TACO_SIZE       = 30,
-    BRAINROT_MIN_PARTS  = 10,
-    BRAINROT_NEAR_DIST  = 30,
-    GROUND_RAY_DIST     = 6,
-    MAX_VERTICAL_SPEED  = 6,
-    SPAWN_SETTLE_TIME   = 0.6,
-    TOUCH_DELAY         = 0.02,
+    Blacklist = {
+        "meteor",
+    }
 }
 
--- ============ STATE ============
-local starEnabled = false
-local tacoEnabled = false
+local BLUE = Color3.fromRGB(35, 105, 255)
+local DARKBLUE = Color3.fromRGB(12, 25, 60)
+local BLACK = Color3.fromRGB(12, 14, 20)
+local GREEN = Color3.fromRGB(30, 200, 120)
+local RED = Color3.fromRGB(220, 65, 75)
 
-local starCache     = {}
-local tacoCache     = {}
-local tacoBlacklist = setmetatable({}, { __mode = "k" })
-local objCooldown   = setmetatable({}, { __mode = "k" })
-local spawnTime     = setmetatable({}, { __mode = "k" })
-local lastStarTele  = 0
-local lastTacoTele  = 0
-local busyUntil     = 0
+local AutoStars = false
+local AntiLag = false
+local Busy = false
+local LastTarget = nil
+local Visible = true
 
-local rayParams = RaycastParams.new()
-rayParams.FilterType  = Enum.RaycastFilterType.Exclude
-rayParams.IgnoreWater = true
+local Saved = {}
+local SavedLighting = {}
+local SavedTerrain = {}
 
--- ============ THEME ============
-local THEME = {
-    bg           = Color3.fromRGB(8, 8, 10),
-    headerBg     = Color3.fromRGB(0, 0, 0),
-    titleBlue    = Color3.fromRGB(28, 74, 168),
-    titleBlueLt  = Color3.fromRGB(52, 108, 210),
-    pattern      = Color3.fromRGB(20, 40, 88),
-    stroke       = Color3.fromRGB(30, 78, 165),
-    off          = Color3.fromRGB(35, 68, 130),
-    on           = Color3.fromRGB(40, 160, 130),
-    text         = Color3.fromRGB(230, 240, 255),
-}
+--========================================================
+-- CLEAN OLD GUI
+--========================================================
 
--- ============ GUI ============
-local gui = Instance.new("ScreenGui")
-gui.Name           = "RizzFeature"
-gui.ResetOnSpawn   = false
-gui.DisplayOrder   = 999
-gui.Parent         = playerGui
-
-local main = Instance.new("Frame")
-main.Name             = "Main"
-main.Size             = UDim2.fromOffset(245, 203)
-main.Position         = UDim2.new(0.5, -122, 0.5, -101)
-main.BackgroundColor3 = THEME.bg
-main.BorderSizePixel  = 0
-main.ClipsDescendants = true
-main.Parent           = gui
-Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
-
-local outline = Instance.new("UIStroke")
-outline.Color     = THEME.stroke
-outline.Thickness = 1.5
-outline.Parent    = main
-
-local header = Instance.new("Frame")
-header.Size             = UDim2.new(1, 0, 0, 48)
-header.BackgroundColor3 = THEME.headerBg
-header.BorderSizePixel  = 0
-header.ClipsDescendants = true
-header.Parent           = main
-
-local headerDecor = Instance.new("Frame")
-headerDecor.Size                   = UDim2.new(1, 0, 1, 0)
-headerDecor.BackgroundTransparency = 1
-headerDecor.ClipsDescendants       = true
-headerDecor.Parent                 = header
-
-local rizzPositions = {
-    { text = "RIZZ", pos = UDim2.fromOffset(-4, -4),  rot = -8,  size = 20, transp = 0.75 },
-    { text = "RIZZ", pos = UDim2.fromOffset(50, -4),  rot = -8,  size = 14, transp = 0.82 },
-    { text = "RIZZ", pos = UDim2.fromOffset(98, -2),  rot = -8,  size = 22, transp = 0.72 },
-    { text = "RIZZ", pos = UDim2.fromOffset(160, -4), rot = -8,  size = 16, transp = 0.80 },
-    { text = "RIZZ", pos = UDim2.fromOffset(210, -2), rot = -8,  size = 18, transp = 0.78 },
-    { text = "RIZZ", pos = UDim2.fromOffset(-14, 22), rot = -8,  size = 18, transp = 0.78 },
-    { text = "RIZZ", pos = UDim2.fromOffset(38, 24),  rot = -8,  size = 24, transp = 0.70 },
-    { text = "RIZZ", pos = UDim2.fromOffset(108, 26), rot = -8,  size = 14, transp = 0.84 },
-    { text = "RIZZ", pos = UDim2.fromOffset(150, 24), rot = -8,  size = 20, transp = 0.74 },
-    { text = "RIZZ", pos = UDim2.fromOffset(200, 26), rot = -8,  size = 16, transp = 0.82 },
-}
-
-for _, r in ipairs(rizzPositions) do
-    local lbl = Instance.new("TextLabel")
-    lbl.Size                   = UDim2.fromOffset(60, 30)
-    lbl.Position               = r.pos
-    lbl.Rotation               = r.rot
-    lbl.BackgroundTransparency = 1
-    lbl.Text                   = r.text
-    lbl.TextColor3             = THEME.pattern
-    lbl.TextTransparency       = r.transp
-    lbl.Font                   = Enum.Font.GothamBlack
-    lbl.TextSize               = r.size
-    lbl.TextXAlignment         = Enum.TextXAlignment.Left
-    lbl.Parent                 = headerDecor
-end
-
-local title = Instance.new("TextLabel")
-title.Size                   = UDim2.new(1, -60, 1, 0)
-title.Position               = UDim2.fromOffset(14, 0)
-title.BackgroundTransparency = 1
-title.Text                   = "Rizz Feature"
-title.TextColor3             = THEME.titleBlue
-title.TextStrokeTransparency = 0.4
-title.TextStrokeColor3       = THEME.titleBlueLt
-title.TextSize               = 18
-title.Font                   = Enum.Font.GothamBlack
-title.TextXAlignment         = Enum.TextXAlignment.Left
-title.TextYAlignment         = Enum.TextYAlignment.Center
-title.Parent                 = header
-
-local minimize = Instance.new("TextButton")
-minimize.Size             = UDim2.fromOffset(27, 27)
-minimize.Position         = UDim2.new(1, -34, 0, 10)
-minimize.BackgroundColor3 = THEME.off
-minimize.Text             = "−"
-minimize.TextColor3       = THEME.text
-minimize.TextSize         = 20
-minimize.Font             = Enum.Font.GothamBold
-minimize.AutoButtonColor  = false
-minimize.Parent           = header
-Instance.new("UICorner", minimize).CornerRadius = UDim.new(0, 6)
-
-local function createToggle(name, text, yOffset)
-    local btn = Instance.new("TextButton")
-    btn.Name             = name
-    btn.Size             = UDim2.new(1, -24, 0, 48)
-    btn.Position         = UDim2.fromOffset(12, yOffset)
-    btn.BackgroundColor3 = THEME.off
-    btn.Text             = text .. "  :  OFF"
-    btn.TextColor3       = THEME.text
-    btn.TextSize         = 14
-    btn.Font             = Enum.Font.GothamBold
-    btn.AutoButtonColor  = false
-    btn.Parent           = main
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-
-    local stroke = Instance.new("UIStroke")
-    stroke.Color     = THEME.stroke
-    stroke.Thickness = 1
-    stroke.Transparency = 0.4
-    stroke.Parent    = btn
-    return btn
-end
-
-local starBtn = createToggle("AutoStar", "AUTO STAR", 75)
-local tacoBtn = createToggle("AutoTaco", "AUTO TACO", 133)
-
--- ============ HELPERS ============
-local function hasKeyword(name, list)
-    local low = string.lower(name or "")
-    for _, kw in ipairs(list) do
-        if string.find(low, kw, 1, true) then return true end
-    end
-    return false
-end
-
-local function getPart(obj)
-    if obj:IsA("BasePart") then
-        return obj, obj.Position
-    elseif obj:IsA("Model") then
-        if obj.PrimaryPart then
-            return obj.PrimaryPart, obj.PrimaryPart.Position
-        end
-        for _, d in ipairs(obj:GetDescendants()) do
-            if d:IsA("BasePart") then
-                return d, d.Position
-            end
-        end
-    end
-    return nil, nil
-end
-
-local function tooBig(part, maxSize)
-    if not part then return true end
-    local s = part.Size
-    return math.max(s.X, s.Y, s.Z) > maxSize
-end
-
--- ============ FIX AUTO STAR: FILTER PLAYER ============
-local function isDescendantOfPlayersService(obj)
-    local cur = obj
-    local depth = 0
-    while cur and depth < 8 do
-        if cur == Players then return true end
-        cur = cur.Parent
-        depth = depth + 1
-    end
-    return false
-end
-
-local function nameMatchesAnyPlayer(name)
-    if not name or name == "" then return false end
-    local low = string.lower(name)
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Name ~= "" and string.find(low, string.lower(plr.Name), 1, true) then
-            return true
-        end
-        if plr.DisplayName ~= "" and string.find(low, string.lower(plr.DisplayName), 1, true) then
-            return true
-        end
-    end
-    return false
-end
-
-local function isInsideCharacterOrTool(obj)
-    for _, plr in ipairs(Players:GetPlayers()) do
-        local c = plr.Character
-        if c and (obj == c or obj:IsDescendantOf(c)) then return true end
-        local bp = plr:FindFirstChild("Backpack")
-        if bp and (obj == bp or obj:IsDescendantOf(bp)) then return true end
-    end
-    if isDescendantOfPlayersService(obj) then return true end
-    local cur = obj
-    local depth = 0
-    while cur and cur ~= workspace and depth < 8 do
-        if cur:IsA("Tool") then return true end
-        cur = cur.Parent
-        depth = depth + 1
-    end
-    return false
-end
--- =======================================================
-
-local function nameMatchesPlayer(name)
-    if not name or name == "" then return false end
-    local low = string.lower(name)
-    if player.Name ~= "" and string.find(low, string.lower(player.Name), 1, true) then return true end
-    if player.DisplayName ~= "" and string.find(low, string.lower(player.DisplayName), 1, true) then return true end
-    return false
-end
-
-local function isYellowPart(part)
-    if not part then return false end
-    local c = part.Color
-    if not c then return false end
-    return c.R > 0.75 and c.G > 0.65 and c.B < 0.45
-end
-
-local function looksLikeStar(obj, part)
-    if not part then return false end
-    if tooBig(part, CONFIG.MAX_STAR_SIZE) then return false end
-    if isInsideCharacterOrTool(obj) or isInsideCharacterOrTool(part) then return false end
-    if nameMatchesAnyPlayer(obj.Name) then return false end
-    if obj.Parent and nameMatchesAnyPlayer(obj.Parent.Name) then return false end
-
-    local nameOk       = hasKeyword(obj.Name, CONFIG.STAR_KEYWORDS)
-    local nameParentOk = obj.Parent and hasKeyword(obj.Parent.Name, CONFIG.STAR_KEYWORDS)
-    if not (nameOk or nameParentOk) then return false end
-
-    if isYellowPart(part) then return true end
-    for _, d in ipairs(obj:GetDescendants()) do
-        if d:IsA("ParticleEmitter") or d:IsA("PointLight") or d:IsA("Beam") then
-            return true
-        end
-    end
-    return false
-end
-
-local function looksLikeTaco(obj, part)
-    if not part then return false end
-    if tooBig(part, CONFIG.MAX_TACO_SIZE) then return false end
-    if isInsideCharacterOrTool(obj) or isInsideCharacterOrTool(part) then return false end
-    if hasKeyword(obj.Name, CONFIG.TACO_KEYWORDS) then return true end
-    if obj.Parent and hasKeyword(obj.Parent.Name, CONFIG.TACO_KEYWORDS) then return true end
-    return false
-end
-
--- ============ BRAINROT / OWNED TACO DETECTION ============
-local function hasIncomeBillboardIn(root)
-    if not root or not root.Parent then return false end
-    local ok, found = pcall(function()
-        for _, d in ipairs(root:GetDescendants()) do
-            if d:IsA("BillboardGui") then
-                for _, t in ipairs(d:GetDescendants()) do
-                    if t:IsA("TextLabel") and t.Text then
-                        local txt = t.Text
-                        if string.find(txt, "/s", 1, true)
-                        or string.find(txt, "B/s", 1, true)
-                        or string.find(txt, "M/s", 1, true)
-                        or string.find(txt, "K/s", 1, true) then
-                            return true
-                        end
-                    end
-                end
-            end
-        end
-        return false
-    end)
-    return ok and found
-end
-
-local function hasIncomeBillboardAnywhere(obj)
-    local roots = { obj }
-    local cur = obj.Parent
-    local depth = 0
-    while cur and cur ~= workspace and depth < 5 do
-        table.insert(roots, cur)
-        cur = cur.Parent
-        depth = depth + 1
-    end
-    for _, r in ipairs(roots) do
-        if hasIncomeBillboardIn(r) then return true end
-    end
-    return false
-end
-
-local function attributeOwnerMatchesSelf(obj)
-    for _, key in ipairs({"Owner","OwnerId","UserId","PlayerId","Player","Creator","PlacedBy","BrainrotOwner"}) do
-        local ok, val = pcall(function() return obj:GetAttribute(key) end)
-        if ok and val ~= nil then
-            local t = typeof(val)
-            if t == "number" and val == player.UserId then return true end
-            if t == "string" and nameMatchesPlayer(val) then return true end
-            if t == "Instance" and val == player then return true end
-        end
-    end
-    return false
-end
-
-local function valueOwnerMatchesSelf(obj)
-    for _, d in ipairs(obj:GetDescendants()) do
-        if d:IsA("IntValue") then
-            local n = string.lower(d.Name)
-            if (string.find(n, "owner", 1, true) or string.find(n, "user", 1, true) or string.find(n, "player", 1, true))
-            and d.Value == player.UserId then
-                return true
-            end
-        elseif d:IsA("StringValue") then
-            local n = string.lower(d.Name)
-            if (string.find(n, "owner", 1, true) or string.find(n, "player", 1, true))
-            and nameMatchesPlayer(d.Value) then
-                return true
-            end
-        elseif d:IsA("ObjectValue") then
-            local n = string.lower(d.Name)
-            if (string.find(n, "owner", 1, true) or string.find(n, "player", 1, true))
-            and d.Value == player then
-                return true
-            end
-        end
-    end
-    return false
-end
-
-local function isAttachedToSomething(part)
-    if not part then return false end
-    if part.Anchored then return true end
-    local checkRoots = { part, part.Parent }
-    if part.Parent and part.Parent.Parent then table.insert(checkRoots, part.Parent.Parent) end
-    for _, root in ipairs(checkRoots) do
-        if root then
-            for _, d in ipairs(root:GetDescendants()) do
-                if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D")
-                or d:IsA("JointInstance") or d:IsA("Snap") or d:IsA("Glue") then
-                    if d.Part0 == part or d.Part1 == part or d.Part0 == part.Parent or d.Part1 == part.Parent then
-                        return true
-                    end
-                end
-            end
-        end
-    end
-    return false
-end
-
-local function hasBodyAbove(part)
-    if not part then return false end
-    local cur = part.Parent
-    local depth = 0
-    while cur and cur ~= workspace and not cur:IsA("Model") and depth < 4 do
-        cur = cur.Parent
-        depth = depth + 1
-    end
-    local container = cur or part.Parent
-    if not container then return false end
-    local count = 0
-    for _, d in ipairs(container:GetDescendants()) do
-        if d:IsA("BasePart") and d ~= part and not d:IsDescendantOf(part) then
-            local dx = math.abs(d.Position.X - part.Position.X)
-            local dz = math.abs(d.Position.Z - part.Position.Z)
-            local dy = d.Position.Y - part.Position.Y
-            if dx < part.Size.X * 1.6 and dz < part.Size.Z * 1.6 and dy > 0 and dy < 25 then
-                count = count + 1
-                if count >= 2 then return true end
-            end
-        end
-    end
-    return false
-end
-
-local function isInsideLargeModel(obj)
-    local cur = obj
-    local depth = 0
-    while cur and cur ~= workspace and depth < 6 do
-        if cur:IsA("Model") then
-            local partCount = 0
-            local ok, count = pcall(function()
-                for _, d in ipairs(cur:GetDescendants()) do
-                    if d:IsA("BasePart") then
-                        partCount = partCount + 1
-                        if partCount >= CONFIG.BRAINROT_MIN_PARTS then
-                            return partCount
-                        end
-                    end
-                end
-                return partCount
-            end)
-            if ok and count >= CONFIG.BRAINROT_MIN_PARTS then return true end
-        end
-        cur = cur.Parent
-        depth = depth + 1
-    end
-    return false
-end
-
-local function isNearOtherBrainrot(part)
-    if not part then return false end
-    local count = 0
-    local ok = pcall(function()
-        for _, d in ipairs(workspace:GetDescendants()) do
-            if d:IsA("BillboardGui") then
-                local anc = d.Parent
-                local depth = 0
-                while anc and anc ~= workspace and depth < 3 do
-                    if anc:IsA("Model") then
-                        local dx = math.abs(anc:GetPivot().Position.X - part.Position.X)
-                        local dz = math.abs(anc:GetPivot().Position.Z - part.Position.Z)
-                        if dx < CONFIG.BRAINROT_NEAR_DIST and dz < CONFIG.BRAINROT_NEAR_DIST then
-                            for _, t in ipairs(d:GetDescendants()) do
-                                if t:IsA("TextLabel") and t.Text and string.find(t.Text, "/s", 1, true) then
-                                    count = count + 1
-                                    if count >= 1 then return end
-                                end
-                            end
-                        end
-                    end
-                    anc = anc.Parent
-                    depth = depth + 1
-                end
-            end
-        end
-    end)
-    return ok and count >= 1
-end
-
-local function isPlayerOwnedTaco(obj, part)
-    if not obj then return false end
-    if attributeOwnerMatchesSelf(obj) then return true end
-    if valueOwnerMatchesSelf(obj) then return true end
-    local cur = obj.Parent
-    local depth = 0
-    while cur and cur ~= workspace and depth < 5 do
-        if nameMatchesPlayer(cur.Name) then return true end
-        if hasKeyword(cur.Name, CONFIG.BRAINROT_KEYWORDS) then return true end
-        cur = cur.Parent
-        depth = depth + 1
-    end
-    if hasIncomeBillboardAnywhere(obj) then return true end
-    if isInsideLargeModel(obj) then return true end
-    if part and isAttachedToSomething(part) then return true end
-    if part and hasBodyAbove(part) then return true end
-    if part and isNearOtherBrainrot(part) then return true end
-    return false
-end
-
--- ============ GROUND CHECK ============
-local function isGrounded(part)
-    if not part or not part.Parent then return false end
-    local t0 = spawnTime[part.Parent] or spawnTime[part]
-    if t0 and (tick() - t0) < CONFIG.SPAWN_SETTLE_TIME then return false end
-    local vel = part.AssemblyLinearVelocity
-    if not vel or vel.Magnitude == 0 then
-        local ok, v = pcall(function() return part.Velocity end)
-        if ok and v then vel = v end
-    end
-    if vel and math.abs(vel.Y) > CONFIG.MAX_VERTICAL_SPEED then return false end
-    rayParams.FilterDescendantsInstances = { part, player.Character }
-    local origin = part.Position + Vector3.new(0, 0.5, 0)
-    local hit = workspace:Raycast(origin, Vector3.new(0, -CONFIG.GROUND_RAY_DIST, 0), rayParams)
-    if hit then return true end
-    if part.Anchored and vel and vel.Magnitude < 2 then return true end
-    return false
-end
-
--- ============ CACHE ============
-local function registerObject(obj)
-    if not (obj:IsA("BasePart") or obj:IsA("Model")) then return end
-    local part = getPart(obj)
-    if not part then return end
-
-    if looksLikeStar(obj, part) then
-        starCache[obj] = true
-        spawnTime[obj] = tick()
-        spawnTime[part] = tick()
-    end
-
-    if looksLikeTaco(obj, part) then
-        if isPlayerOwnedTaco(obj, part) then
-            tacoBlacklist[obj] = true
-            return
-        end
-        tacoCache[obj] = true
-        spawnTime[obj] = tick()
-        spawnTime[part] = tick()
-    end
-end
-
-for _, d in ipairs(workspace:GetDescendants()) do
-    registerObject(d)
-end
-
-workspace.DescendantAdded:Connect(registerObject)
-workspace.DescendantRemoving:Connect(function(obj)
-    starCache[obj] = nil
-    tacoCache[obj] = nil
+pcall(function()
+    local old = CoreGui:FindFirstChild("RizzStarsV2")
+    if old then old:Destroy() end
 end)
 
--- ============ FIND NEAREST ============
-local function findNearest(cache, range, extraFilter)
-    local char = player.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return nil end
-    local pos = root.Position
-    local now = tick()
-    local best, bestPart, bestDist = nil, nil, range
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "RizzStarsV2"
+GUI.ResetOnSpawn = false
+GUI.IgnoreGuiInset = true
+GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-    for obj in pairs(cache) do
-        if obj and obj.Parent then
-            local part, sp = getPart(obj)
-            if part and sp then
-                local skip = false
-                if not isInsideCharacterOrTool(obj)
-                and not isInsideCharacterOrTool(part)
-                and not nameMatchesAnyPlayer(obj.Name)
-                and isGrounded(part) then
-                    if extraFilter then
-                        skip = extraFilter(obj, part)
-                    end
-                    if not skip then
-                        local cd = objCooldown[obj]
-                        if not cd or now >= cd then
-                            local d = (sp - pos).Magnitude
-                            if d < bestDist then
-                                bestDist = d
-                                best = obj
-                                bestPart = part
-                            end
-                        end
-                    end
-                end
-            end
-        else
-            cache[obj] = nil
-        end
-    end
-
-    return best, bestPart
-end
-
--- ============ TOUCH ============
-local function touchPart(root, part)
-    if not root or not part or not part.Parent then return end
-    pcall(function()
-        if firetouchinterest then
-            firetouchinterest(root, part, 0)
-            task.wait(CONFIG.TOUCH_DELAY)
-            if part and part.Parent then
-                firetouchinterest(root, part, 1)
-            end
-        end
-    end)
-end
-
--- ============ COLLECT STAR (KENCENG + DOUBLE) ============
-local function tryCollectStar()
-    if not starEnabled then return end
-    local now = tick()
-    if now < busyUntil then return end
-    if now - lastStarTele < CONFIG.STAR_COOLDOWN then return end
-
-    local obj, part = findNearest(starCache, CONFIG.STAR_RANGE)
-    if not obj or not part then return end
-
-    local char = player.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-
-    lastStarTele = now
-    objCooldown[obj] = now + CONFIG.STAR_OBJ_COOLDOWN
-    busyUntil = now + CONFIG.STAR_COOLDOWN + CONFIG.STAR_DOUBLE_GAP + CONFIG.STAR_RETURN_WAIT + 0.02
-
-    local starPos = part.Position
-    local baseCF  = CFrame.new(starPos + Vector3.new(0, 2.5, 0))
-    local awayCF  = CFrame.new(starPos + CONFIG.STAR_AWAY_OFFSET)
-
-    root.CFrame = baseCF
-    touchPart(root, part)
-
-    task.delay(CONFIG.STAR_DOUBLE_GAP, function()
-        if not starEnabled then return end
-        local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        if not r then return end
-        r.CFrame = awayCF
-        task.wait(CONFIG.STAR_RETURN_WAIT)
-        if not starEnabled then return end
-        if not part or not part.Parent then return end
-        r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-        if not r then return end
-        r.CFrame = baseCF
-        touchPart(r, part)
-    end)
-end
-
--- ============ COLLECT TACO (KALEM) ============
-local function tryCollectTaco()
-    if not tacoEnabled then return end
-    local now = tick()
-    if now < busyUntil then return end
-    if now - lastTacoTele < CONFIG.TACO_COOLDOWN then return end
-
-    local obj, part = findNearest(tacoCache, CONFIG.TACO_RANGE, function(o, p)
-        if tacoBlacklist[o] then return true end
-        if isPlayerOwnedTaco(o, p) then
-            tacoBlacklist[o] = true
-            tacoCache[o] = nil
-            return true
-        end
-        return false
-    end)
-    if not obj or not part then return end
-
-    local char = player.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-
-    lastTacoTele = now
-    objCooldown[obj] = now + CONFIG.TACO_OBJ_COOLDOWN
-    busyUntil = now + CONFIG.TACO_COOLDOWN
-
-    root.CFrame = CFrame.new(part.Position + Vector3.new(0, 2.5, 0))
-    touchPart(root, part)
-end
-
--- ============ MAIN LOOP ============
-RunService.Heartbeat:Connect(function()
-    if tacoEnabled then
-        pcall(tryCollectTaco)
-    end
-    if starEnabled then
-        pcall(tryCollectStar)
-    end
+pcall(function()
+    GUI.Parent = CoreGui
 end)
 
--- ============ TOGGLE HANDLERS ============
-starBtn.MouseButton1Click:Connect(function()
-    starEnabled = not starEnabled
-    starBtn.Text = starEnabled and "AUTO STAR  :  ON" or "AUTO STAR  :  OFF"
-    starBtn.BackgroundColor3 = starEnabled and THEME.on or THEME.off
-end)
+if not GUI.Parent then
+    GUI.Parent = LP:WaitForChild("PlayerGui")
+end
 
-tacoBtn.MouseButton1Click:Connect(function()
-    tacoEnabled = not tacoEnabled
-    tacoBtn.Text = tacoEnabled and "AUTO TACO  :  ON" or "AUTO TACO  :  OFF"
-    tacoBtn.BackgroundColor3 = tacoEnabled and THEME.on or THEME.off
-end)
+--========================================================
+-- UI HELPERS
+--========================================================
 
--- ============ MINIMIZE ============
-local minimized = false
-local fullH = 203
-local minH  = 48
+local function Corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = obj
+    return c
+end
 
-minimize.MouseButton1Click:Connect(function()
-    minimized = not minimized
-    main.Size = minimized and UDim2.fromOffset(245, minH) or UDim2.fromOffset(245, fullH)
-    starBtn.Visible = not minimized
-    tacoBtn.Visible = not minimized
-    minimize.Text = minimized and "+" or "−"
-end)
+local function Stroke(obj, color, thickness, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0
+    s.Parent = obj
+    return s
+end
 
--- ============ DRAG ============
-local dragging, dragStart, startPosition = false, nil, nil
+local function Tween(obj, properties, duration)
+    TweenService:Create(
+        obj,
+        TweenInfo.new(duration or 0.2, Enum.EasingStyle.Quart),
+        properties
+    ):Play()
+end
 
-header.InputBegan:Connect(function(input)
+local function Label(parent, text, size, position, color, font)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.Size = size
+    l.Position = position
+    l.TextColor3 = color
+    l.Font = font or Enum.Font.GothamBold
+    l.TextSize = 13
+    l.Parent = parent
+    return l
+end
+
+--========================================================
+-- MAIN WINDOW
+--========================================================
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.fromOffset(290, 260)
+Main.Position = UDim2.new(0.5, -145, 0.35, -130)
+Main.BackgroundColor3 = BLACK
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.Parent = GUI
+
+Corner(Main, 14)
+Stroke(Main, BLUE, 1.5, 0.15)
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 65)
+Header.BackgroundColor3 = DARKBLUE
+Header.BorderSizePixel = 0
+Header.Parent = Main
+Corner(Header, 14)
+
+local HeaderGradient = Instance.new("UIGradient")
+HeaderGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(15, 35, 90)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 95, 210))
+})
+HeaderGradient.Rotation = 0
+HeaderGradient.Parent = Header
+
+Label(
+    Header,
+    "RIZZ STARS",
+    UDim2.new(1, -75, 0, 28),
+    UDim2.fromOffset(16, 9),
+    Color3.fromRGB(255, 255, 255)
+).TextSize = 21
+
+Label(
+    Header,
+    "AUTO FARM  •  PERFORMANCE",
+    UDim2.new(1, -80, 0, 17),
+    UDim2.fromOffset(18, 37),
+    Color3.fromRGB(160, 195, 255)
+).TextSize = 9
+
+-- CLOSE BUTTON
+
+local Close = Instance.new("TextButton")
+Close.Size = UDim2.fromOffset(30, 30)
+Close.Position = UDim2.new(1, -42, 0, 16)
+Close.BackgroundColor3 = Color3.fromRGB(180, 50, 65)
+Close.Text = "×"
+Close.TextSize = 23
+Close.TextColor3 = Color3.new(1, 1, 1)
+Close.Font = Enum.Font.GothamBold
+Close.Parent = Header
+Corner(Close, 8)
+
+-- STATUS
+
+local Status = Label(
+    Main,
+    "● SYSTEM READY",
+    UDim2.new(1, -25, 0, 25),
+    UDim2.fromOffset(15, 72),
+    Color3.fromRGB(125, 155, 190)
+)
+Status.TextXAlignment = Enum.TextXAlignment.Left
+Status.TextSize = 10
+
+--========================================================
+-- TOGGLE BUTTON
+--========================================================
+
+local function MakeToggle(title, subtitle, y, icon)
+    local Card = Instance.new("Frame")
+    Card.Size = UDim2.new(1, -24, 0, 67)
+    Card.Position = UDim2.fromOffset(12, y)
+    Card.BackgroundColor3 = Color3.fromRGB(23, 27, 38)
+    Card.BorderSizePixel = 0
+    Card.Parent = Main
+
+    Corner(Card, 10)
+    Stroke(Card, Color3.fromRGB(55, 65, 90), 1, 0.5)
+
+    Label(
+        Card,
+        icon .. "  " .. title,
+        UDim2.new(1, -85, 0, 23),
+        UDim2.fromOffset(12, 9),
+        Color3.fromRGB(240, 245, 255)
+    )
+
+    local sub = Label(
+        Card,
+        subtitle,
+        UDim2.new(1, -85, 0, 18),
+        UDim2.fromOffset(12, 34),
+        Color3.fromRGB(130, 145, 170)
+    )
+    sub.TextSize = 9
+
+    local Button = Instance.new("TextButton")
+    Button.Size = UDim2.fromOffset(65, 29)
+    Button.Position = UDim2.new(1, -77, 0.5, -14)
+    Button.BackgroundColor3 = Color3.fromRGB(55, 60, 75)
+    Button.Text = "OFF"
+    Button.TextColor3 = Color3.new(1, 1, 1)
+    Button.TextSize = 11
+    Button.Font = Enum.Font.GothamBold
+    Button.Parent = Card
+
+    Corner(Button, 8)
+
+    return Button
+end
+
+local StarToggle = MakeToggle(
+    "AUTO STARS",
+    "Automatic ground star collection",
+    105,
+    "⭐"
+)
+
+local LagToggle = MakeToggle(
+    "POTATO MODE",
+    "Reduce map visual rendering",
+    180,
+    "⚡"
+)
+
+local function UpdateToggle(button, enabled)
+    Tween(
+        button,
+        {
+            BackgroundColor3 = enabled and GREEN
+                or Color3.fromRGB(55, 60, 75)
+        },
+        0.2
+    )
+
+    button.Text = enabled and "ON" or "OFF"
+end
+
+--========================================================
+-- DRAG SUPPORT
+--========================================================
+
+local dragging = false
+local dragInput
+local dragStart
+local startPosition
+
+Header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
     or input.UserInputType == Enum.UserInputType.Touch then
-        dragging      = true
-        dragStart     = input.Position
-        startPosition = main.Position
+
+        dragging = true
+        dragStart = input.Position
+        startPosition = Main.Position
+
+        input.Changed:Connect(function()
+            if input.UserInputState ==
+                Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
     end
 end)
 
-UIS.InputChanged:Connect(function(input)
-    if dragging and (
-        input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch
-    ) then
+Header.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+    if dragging and input == dragInput then
         local delta = input.Position - dragStart
-        main.Position = UDim2.new(
+
+        Main.Position = UDim2.new(
             startPosition.X.Scale,
             startPosition.X.Offset + delta.X,
             startPosition.Y.Scale,
@@ -740,9 +299,330 @@ UIS.InputChanged:Connect(function(input)
     end
 end)
 
-UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
+--========================================================
+-- HIDE / OPEN GUI
+--========================================================
+
+local OpenButton = Instance.new("TextButton")
+OpenButton.Size = UDim2.fromOffset(55, 55)
+OpenButton.Position = UDim2.new(0, 20, 0.5, 0)
+OpenButton.BackgroundColor3 = DARKBLUE
+OpenButton.Text = "R"
+OpenButton.TextColor3 = Color3.fromRGB(100, 175, 255)
+OpenButton.TextSize = 25
+OpenButton.Font = Enum.Font.GothamBlack
+OpenButton.Visible = false
+OpenButton.Parent = GUI
+
+Corner(OpenButton, 16)
+Stroke(OpenButton, BLUE, 2)
+
+Close.MouseButton1Click:Connect(function()
+    Visible = false
+    Main.Visible = false
+    OpenButton.Visible = true
+end)
+
+OpenButton.MouseButton1Click:Connect(function()
+    Visible = true
+    Main.Visible = true
+    OpenButton.Visible = false
+end)
+
+--========================================================
+-- POTATO MODE
+--========================================================
+
+local function SaveProperty(obj, property)
+    Saved[obj] = Saved[obj] or {}
+
+    if Saved[obj][property] == nil then
+        local success, value = pcall(function()
+            return obj[property]
+        end)
+
+        if success then
+            Saved[obj][property] = value
+        end
+    end
+end
+
+local function SetProperty(obj, property, value)
+    SaveProperty(obj, property)
+
+    pcall(function()
+        obj[property] = value
+    end)
+end
+
+local function IsStarObject(obj)
+    return CONFIG.StarNames[string.lower(obj.Name)] == true
+end
+
+local function Optimize(obj)
+    if not AntiLag then return end
+
+    if obj:IsA("ParticleEmitter")
+    or obj:IsA("Trail")
+    or obj:IsA("Beam")
+    or obj:IsA("Smoke")
+    or obj:IsA("Fire")
+    or obj:IsA("Sparkles") then
+
+        SetProperty(obj, "Enabled", false)
+
+    elseif obj:IsA("PostEffect")
+    or obj:IsA("PointLight")
+    or obj:IsA("SpotLight")
+    or obj:IsA("SurfaceLight") then
+
+        SetProperty(obj, "Enabled", false)
+
+    elseif obj:IsA("Decal")
+    or obj:IsA("Texture") then
+
+        SetProperty(obj, "Transparency", 1)
+
+    elseif obj:IsA("BasePart") then
+
+        SetProperty(obj, "CastShadow", false)
+
+        -- Hide non-collidable decoration only.
+        -- Keep stars and gameplay objects visible.
+        if not obj.CanCollide
+        and not obj.CanTouch
+        and not obj.CanQuery
+        and not IsStarObject(obj) then
+
+            SetProperty(obj, "LocalTransparencyModifier", 1)
+        end
+    end
+end
+
+local function SaveLighting()
+    local properties = {
+        "GlobalShadows",
+        "Brightness",
+        "EnvironmentDiffuseScale",
+        "EnvironmentSpecularScale",
+        "FogEnd",
+        "ClockTime",
+    }
+
+    for _, property in ipairs(properties) do
+        pcall(function()
+            SavedLighting[property] = Lighting[property]
+        end)
+    end
+
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+
+    if terrain then
+        for _, property in ipairs({
+            "Decoration",
+            "WaterWaveSize",
+            "WaterWaveSpeed",
+            "WaterReflectance",
+            "WaterTransparency",
+        }) do
+            pcall(function()
+                SavedTerrain[property] = terrain[property]
+            end)
+        end
+    end
+end
+
+local function EnablePotato()
+    SaveLighting()
+
+    pcall(function()
+        Lighting.GlobalShadows = false
+        Lighting.Brightness = 1
+        Lighting.EnvironmentDiffuseScale = 0
+        Lighting.EnvironmentSpecularScale = 0
+        Lighting.FogEnd = 100000
+    end)
+
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+
+    if terrain then
+        pcall(function()
+            terrain.Decoration = false
+            terrain.WaterWaveSize = 0
+            terrain.WaterWaveSpeed = 0
+            terrain.WaterReflectance = 0
+        end)
+    end
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        Optimize(obj)
+    end
+end
+
+local function DisablePotato()
+    for obj, properties in pairs(Saved) do
+        if obj and obj.Parent then
+            for property, value in pairs(properties) do
+                pcall(function()
+                    obj[property] = value
+                end)
+            end
+        end
+    end
+
+    table.clear(Saved)
+
+    for property, value in pairs(SavedLighting) do
+        pcall(function()
+            Lighting[property] = value
+        end)
+    end
+
+    table.clear(SavedLighting)
+
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+
+    if terrain then
+        for property, value in pairs(SavedTerrain) do
+            pcall(function()
+                terrain[property] = value
+            end)
+        end
+    end
+
+    table.clear(SavedTerrain)
+end
+
+workspace.DescendantAdded:Connect(function(obj)
+    if AntiLag then
+        task.defer(Optimize, obj)
     end
 end)
+
+local function TogglePotato()
+    AntiLag = not AntiLag
+
+    UpdateToggle(LagToggle, AntiLag)
+
+    if AntiLag then
+        EnablePotato()
+        Status.Text = "● POTATO MODE ACTIVE"
+        Status.TextColor3 = GREEN
+    else
+        DisablePotato()
+        Status.Text = "● VISUALS RESTORED"
+        Status.TextColor3 = BLUE
+    end
+end
+
+LagToggle.MouseButton1Click:Connect(TogglePotato)
+
+--========================================================
+-- AUTO STARS
+--========================================================
+
+local function IsPlayerObject(obj)
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player.Character and obj:IsDescendantOf(player.Character) then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function IsBlacklisted(obj)
+    local name = string.lower(obj.Name)
+
+    for _, word in ipairs(CONFIG.Blacklist) do
+        if string.find(name, word, 1, true) then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function FindStar()
+    local character = LP.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if not root then return nil end
+
+    local closest
+    local shortest = math.huge
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart")
+        and not IsPlayerObject(obj)
+        and not IsBlacklisted(obj)
+        and IsStarObject(obj) then
+
+            local distance = (root.Position - obj.Position).Magnitude
+
+            if distance < shortest then
+                shortest = distance
+                closest = obj
+            end
+        end
+    end
+
+    return closest
+end
+
+local function CollectStar(target)
+    if Busy or not target or not target.Parent then return end
+
+    Busy = true
+
+    local character = LP.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if root and IsStarObject(target) then
+        root.CFrame = CFrame.new(
+            target.Position + Vector3.new(0, CONFIG.TeleportHeight, 0)
+        )
+
+        Status.Text = "● STAR TARGET FOUND"
+    end
+
+    task.wait(0.1)
+    Busy = false
+end
+
+StarToggle.MouseButton1Click:Connect(function()
+    AutoStars = not AutoStars
+    UpdateToggle(StarToggle, AutoStars)
+
+    Status.Text = AutoStars
+        and "● SEARCHING FOR STARS"
+        or "● AUTO STARS STOPPED"
+
+    Status.TextColor3 = AutoStars and GREEN or BLUE
+end)
+
+--========================================================
+-- MAIN LOOP
+--========================================================
+
+task.spawn(function()
+    while GUI.Parent do
+        if AutoStars and not Busy then
+            local success, target = pcall(FindStar)
+
+            if success and target then
+                if target ~= LastTarget then
+                    LastTarget = target
+                    task.spawn(CollectStar, target)
+                end
+            elseif success then
+                LastTarget = nil
+                Status.Text = "● SCANNING MAP..."
+            end
+        end
+
+        task.wait(CONFIG.ScanInterval)
+    end
+end)
+
+print("[RIZZ STARS] V2 LOADED")
